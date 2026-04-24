@@ -227,7 +227,6 @@
 
 					if (!$temporaryChatEnabled) {
 						messageInput?.setText(input.prompt);
-						files = input.files;
 						selectedToolIds = input.selectedToolIds;
 						selectedFilterIds = input.selectedFilterIds;
 						webSearchEnabled = input.webSearchEnabled;
@@ -288,6 +287,7 @@
 	};
 
 	const resetInput = () => {
+		files = [];
 		selectedToolIds = [];
 		selectedFilterIds = [];
 		pendingOAuthTools = [];
@@ -790,7 +790,6 @@
 
 					if (!$temporaryChatEnabled) {
 						messageInput?.setText(input.prompt);
-						files = input.files;
 						selectedToolIds = input.selectedToolIds;
 						selectedFilterIds = input.selectedFilterIds;
 						webSearchEnabled = input.webSearchEnabled;
