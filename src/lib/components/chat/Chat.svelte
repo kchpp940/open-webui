@@ -1950,7 +1950,33 @@
 			}
 		}
 
-		// Clear input and submit
+		if (files.length > 0) {
+			const fileNames = files.map((f) => f.name).join(', ');
+			eventConfirmationTitle = $i18n.t('Confirm Sending Attachments');
+			eventConfirmationMessage =
+				files.length === 1
+					? $i18n.t('You are about to send 1 attachment: {{fileName}}', {
+							fileName: fileNames
+						})
+					: $i18n.t('You are about to send {{count}} attachments: {{fileNames}}', {
+							count: files.length,
+							fileNames: fileNames
+						});
+			eventCallback = async (confirmed: boolean) => {
+				if (confirmed) {
+					messageInput?.setText('');
+					prompt = '';
+					const _files = structuredClone(files);
+					files = [];
+					messageInput?.setText('');
+
+					await submitPrompt(userPrompt, _files);
+				}
+			};
+			showEventConfirmation = true;
+			return;
+		}
+
 		messageInput?.setText('');
 		prompt = '';
 		const _files = structuredClone(files);
