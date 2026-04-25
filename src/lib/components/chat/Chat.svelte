@@ -63,7 +63,15 @@
 		removeAllDetails,
 		getCodeBlockContents,
 		isYoutubeUrl,
-		displayFileHandler
+		displayFileHandler,
+		isImageFile,
+		isDocumentFile,
+		deduplicateFiles,
+		buildPayloadFiles,
+		extractDocumentFiles,
+		getImageFiles,
+		filterChatFilesByMessageFileIds,
+		extractFilesFromMessages
 	} from '$lib/utils';
 	import { AudioQueue } from '$lib/utils/audio';
 
@@ -1823,17 +1831,8 @@
 	const submitPrompt = async (inputContent, inputFiles) => {
 		const _files = structuredClone(inputFiles);
 
-		chatFiles.push(
-			..._files.filter(
-				(item) =>
-					['doc', 'text', 'note', 'chat', 'folder', 'collection'].includes(item.type) ||
-					(item.type === 'file' && !(item?.content_type ?? '').startsWith('image/'))
-			)
-		);
-		chatFiles = chatFiles.filter(
-			// Remove duplicates
-			(item, index, array) => array.findIndex((i) => equal(i, item)) === index
-		);
+		const newDocumentFiles = extractDocumentFiles(_files);
+		chatFiles = deduplicateFiles([...chatFiles, ...newDocumentFiles]);
 
 		// Create user message
 		let userMessageId = uuidv4();
@@ -1893,26 +1892,27 @@
 			return;
 		}
 
-		if (
-			files.length > 0 &&
-			files.filter((file) => file.type !== 'image' && file.status === 'uploading').length > 0
-		) {
+		const hasUploading = files.some(
+			(file) => file.type !== 'image' && file.status === 'uploading'
+		);
+		if (hasUploading) {
 			toast.error(
 				$i18n.t(`Oops! There are files still uploading. Please wait for the upload to complete.`)
 			);
 			return;
 		}
 
-		if (
-			($config?.file?.max_count ?? null) !== null &&
-			files.length + chatFiles.length > $config?.file?.max_count
-		) {
-			toast.error(
-				$i18n.t(`You can only chat with a maximum of {{maxCount}} file(s) at a time.`, {
-					maxCount: $config?.file?.max_count
-				})
-			);
-			return;
+		const maxCount = $config?.file?.max_count;
+		if (maxCount !== null && maxCount !== undefined) {
+			const totalFiles = files.length + chatFiles.length;
+			if (totalFiles > maxCount) {
+				toast.error(
+					$i18n.t(`You can only chat with a maximum of {{maxCount}} file(s) at a time.`, {
+						maxCount: maxCount
+					})
+				);
+				return;
+			}
 		}
 
 		// Check if the assistant is still generating the main response
@@ -2072,9 +2072,7 @@
 			const model = $models.filter((m) => m.id === mid).at(0);
 			if (model) {
 				const hasImages = createMessagesList(_history, parentId).some((message) =>
-					message.files?.some(
-						(file) => file.type === 'image' || (file?.content_type ?? '').startsWith('image/')
-					)
+					message.files?.some((file) => isImageFile(file))
 				);
 
 				if (
@@ -2178,26 +2176,11 @@
 		const responseMessage = _history.messages[responseMessageId];
 		const userMessage = _history.messages[responseMessage.parentId];
 
-		const chatMessageFiles = _messages
-			.filter((message) => message.files)
-			.flatMap((message) => message.files);
+		const chatMessageFiles = extractFilesFromMessages(_messages);
 
-		// Filter chatFiles to only include files that are in the chatMessageFiles
-		chatFiles = chatFiles.filter((item) => {
-			const fileExists = chatMessageFiles.some((messageFile) => messageFile.id === item.id);
-			return fileExists;
-		});
+		chatFiles = filterChatFilesByMessageFileIds(chatFiles, chatMessageFiles);
 
-		let files = structuredClone(chatFiles);
-		files.push(
-			...(userMessage?.files ?? []).filter(
-				(item) =>
-					['doc', 'text', 'note', 'chat', 'collection'].includes(item.type) ||
-					(item.type === 'file' && !(item?.content_type ?? '').startsWith('image/'))
-			)
-		);
-		// Remove duplicates
-		files = files.filter((item, index, array) => array.findIndex((i) => equal(i, item)) === index);
+		const files = buildPayloadFiles(chatFiles, userMessage?.files);
 
 		scrollToBottom();
 		eventTarget.dispatchEvent(
@@ -2241,9 +2224,7 @@
 
 			messages = messages
 				.map((message, idx, arr) => {
-					const imageFiles = (message?.files ?? []).filter(
-						(file) => file.type === 'image' || (file?.content_type ?? '').startsWith('image/')
-					);
+					const imageFiles = getImageFiles(message?.files ?? []);
 
 					return {
 						role: message.role,
